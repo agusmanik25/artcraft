@@ -225,3 +225,30 @@ fn a_preview_still_being_fetched_outlasts_a_font_change() {
     assert!(!grid.preview_fonts.may_ask(&fetching, 2), "it would be fetched twice");
     assert!(grid.preview_fonts.may_ask(&shown, 2), "a face the new fonts no longer hold must be asked for again");
 }
+
+#[test]
+fn sample_subset_uses_codepoints_for_non_latin_text_and_ascii_otherwise() {
+    assert_eq!(sample_subset("Make every pixel yours"), Subset::Ascii);
+    assert_eq!(subset_tag(&sample_subset("Make every pixel yours")), "ascii");
+
+    let arabic = sample_subset("مرحبا");
+    match &arabic {
+        Subset::Codepoints(codepoints) => {
+            assert!(codepoints.contains('م'));
+            assert!(codepoints.contains('ا'));
+        }
+        other => panic!("expected Subset::Codepoints for Arabic sample, got {other:?}"),
+    }
+    let arabic_tag = subset_tag(&arabic);
+    assert!(arabic_tag.starts_with("u/"), "unexpected subset tag: {arabic_tag}");
+
+    let cyrillic = sample_subset("Привет");
+    assert_ne!(
+        format!("library-preview/Abel#{}", subset_tag(&arabic)),
+        format!("library-preview/Abel#{}", subset_tag(&cyrillic)),
+        "different non-Latin samples must not collide on the same preview key"
+    );
+
+    let too_many: String = (0x0600_u32..0x0600_u32 + MAX_CODEPOINTS as u32 + 1).filter_map(char::from_u32).collect();
+    assert_eq!(sample_subset(&too_many), Subset::Ascii);
+}
